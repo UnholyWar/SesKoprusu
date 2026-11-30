@@ -1,7 +1,7 @@
 name: Windows setup
 on:
   push:
-    branches: [test/ses-koprusu, release/audio-monitor]
+    branches: [test/ses-koprusu, release/audio-monitor, hotfix/compare-startup-1.0.16]
 permissions:
   contents: read
 jobs:
@@ -14,6 +14,18 @@ jobs:
       BUILD_VERSION: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the published 1.0.16 source
+        if: github.ref_name == 'hotfix/compare-startup-1.0.16'
+        uses: actions/checkout@v4
+        with:
+          ref: c2d3b6f898cb34bd2036c36035a012dca9b452ab
+          path: hotfix-source
+          persist-credentials: false
+      - name: Apply the startup fix
+        if: github.ref_name == 'hotfix/compare-startup-1.0.16'
+        shell: pwsh
+        working-directory: hotfix-source
+        run: git apply --ignore-space-change ../startup-1.0.16.patch
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -21,7 +33,12 @@ jobs:
         shell: pwsh
         run: |
           $env:Path += ";$([Environment]::GetFolderPath('ProgramFilesX86'))\Inno Setup 6"
-          ./setup/Build.ps1 -Version $env:BUILD_VERSION
+          $source = if ($env:GITHUB_REF_NAME -eq 'hotfix/compare-startup-1.0.16') { 'hotfix-source' } else { '.' }
+          & "$source/setup/Build.ps1" -Version $env:BUILD_VERSION
+      - name: Verify the patched app reaches the main screen
+        if: github.ref_name == 'hotfix/compare-startup-1.0.16'
+        shell: powershell
+        run: ./setup/Test-HotfixStartup.ps1
       - name: Publish Windows setup
         shell: pwsh
         run: |
@@ -30,10 +47,16 @@ jobs:
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { exit 0 }
           $title = "SesKöprüsü $env:BUILD_VERSION"
-          if ($env:GITHUB_REF_NAME -eq 'release/audio-monitor') {
+          $asset = 'setup/Output/SesKoprusu-Setup.exe'
+          $notes = "Windows x64 setup for commit $env:GITHUB_SHA"
+          if ($env:GITHUB_REF_NAME -eq 'hotfix/compare-startup-1.0.16') {
+            $releaseFlags = @('--latest')
+            $asset = "hotfix-source/$asset"
+            $notes = "Windows x64 setup built from 1.0.16 source (c2d3b6f) with the startup fix in $env:GITHUB_SHA. The Windows startup check passed."
+          } elseif ($env:GITHUB_REF_NAME -eq 'release/audio-monitor') {
             $releaseFlags = @('--latest')
           } else {
             $releaseFlags = @('--prerelease')
             $title += ' (test)'
           }
-          gh release create $tag setup/Output/SesKoprusu-Setup.exe @releaseFlags --target $env:GITHUB_SHA --title $title --notes "Windows x64 setup for commit $env:GITHUB_SHA"
+          gh release create $tag $asset @releaseFlags --target $env:GITHUB_SHA --title $title --notes $notes
