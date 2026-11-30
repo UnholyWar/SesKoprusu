@@ -21,7 +21,7 @@ SesKöprüsü, gelen konuşmayı seçtiğin dilde kulaklığına verir. Kendi se
    | Karşı tarafı Türkçe duymak ve İngilizce yanıt iletmek | Turkish | English |
 
 4. **Audio bridge** anahtarını aç. **Devices** sekmesi açılırsa gerekli görünen sürücüyü buradan kur. Tek yönde çeviri için **VB-CABLE**, çift yönde ise ek olarak **Hi-Fi Cable** gerekir. Kurulumdan sonra Windows yeniden başlatma isterse tamamla, **Refresh devices**’a bas ve köprüyü tekrar aç. Hi-Fi Cable için örnekleme hızı uyarısı alırsan Windows Ses ayarlarında **Hi-Fi Cable Input** ve **Hi-Fi Cable Output** için aynı hızı seç.
-5. Görüşme uygulamasında ses aygıtlarını **Sistem varsayılanı** olarak bırakabilirsin. Çift yönlü çeviride elle seçim gerekiyorsa hoparlör için **CABLE Input**, mikrofon için **Hi-Fi Cable Output** seç. Yalnızca mikrofonunu çeviriyorsan kayıt girişi **CABLE Output** olur. Köprüyü kapattığında önceki varsayılan aygıtların geri yüklenir.
+5. Gelen çeviri için görüşme uygulamasında hoparlör olarak **CABLE Input** veya **Sistem varsayılanı** seç. Giden çeviri için görüşme veya kayıt uygulamasında mikrofonu elle seç. İki yön açıkken **Hi-Fi Cable Output**, yalnız giden çeviri açıkken **CABLE Output** kullan. SesKöprüsü Windows’un varsayılan mikrofonunu değiştirmez ve köprü kapanınca önceki varsayılan oynatma aygıtlarını geri yükler.
 
 **Güncelleme:** Köprüyü kapatıp **Codex Settings → Updates → Check for updates** düğmesine bas. Yeni sürüm varsa **Download and install** ile kur.
 
@@ -42,6 +42,6 @@ SesKöprüsü plays incoming speech through your headphones in the language you 
    | Hear the caller in Turkish and send your replies in English | Turkish | English |
 
 4. Turn on **Audio bridge**. If the **Devices** tab opens, install the driver marked as required. One-way translation uses **VB-CABLE**. Two-way translation also needs **Hi-Fi Cable**. Restart Windows if prompted, select **Refresh devices**, and turn the bridge on again. If you see a sample-rate warning, set **Hi-Fi Cable Input** and **Hi-Fi Cable Output** to the same rate in Windows Sound settings.
-5. Your calling app can use the **system default** devices. If it needs explicit devices for two-way translation, select **CABLE Input** as its speaker and **Hi-Fi Cable Output** as its microphone. For microphone-only translation, the recording input is **CABLE Output**. Turning off the bridge restores your previous Windows defaults.
+5. For incoming translation, select **CABLE Input** or **System default** as the speaker in your call app. For outgoing translation, manually select the microphone in your call or recording app. Use **Hi-Fi Cable Output** for two-way translation or **CABLE Output** for outgoing-only translation. SesKöprüsü leaves the Windows default microphone alone and restores the previous default playback devices when the bridge stops.
 
 **Updates:** Turn off the bridge and open **Codex Settings → Updates → Check for updates**. If a release is available, select **Download and install**.

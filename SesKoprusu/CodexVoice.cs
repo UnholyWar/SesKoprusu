@@ -21,7 +21,7 @@ internal static class CodexVoice
 
     public static async Task Run(string voice, string instructions, MMDevice? microphone, MMDevice speakers,
         CancellationToken token, Action? captureReady = null, bool physicalMicrophone = false,
-        AudioLevels? levels = null)
+        AudioLevels? levels = null, PlaybackEchoFilter? echoFilter = null)
     {
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
         startup.CancelAfter(TimeSpan.FromSeconds(45));
@@ -43,7 +43,7 @@ internal static class CodexVoice
         var format = new WaveFormat(8000, 16, 1);
         var buffer = new BufferedWaveProvider(format) { DiscardOnBufferOverflow = true, ReadFully = true };
         using var player = new WasapiOut(speakers, AudioClientShareMode.Shared, false, 80);
-        player.Init(buffer);
+        player.Init(!physicalMicrophone && echoFilter != null ? echoFilter.TrackPlayback(buffer) : buffer);
         long lastSpeech = 0;
         peer.OnRtpPacketReceived += (_, media, packet) =>
         {
@@ -166,6 +166,7 @@ internal static class CodexVoice
                 if (delay > 0) await Task.Delay(delay, ct);
                 ct.ThrowIfCancellationRequested();
                 queue.Read(pcm, 0, pcm.Length); // ReadFully pads capture gaps with PCM silence.
+                echoFilter?.RemoveEcho(pcm);
                 SendPcm(pcm, pcm.Length);
                 long now = clock.ElapsedMilliseconds;
                 due = now - due >= frameMs ? now + frameMs : due + frameMs;
@@ -185,7 +186,6 @@ internal static class CodexVoice
                 }
                 peer.SendAudio((uint)count, payload);
             }
-            levels?.RecordSent(pcm.AsSpan(0, length));
         }
 
         async Task ReadEvents()
@@ -208,12 +208,12 @@ internal static class CodexVoice
         }
     }
 
-    public static async Task Preview(string voice, string language, CancellationToken token)
+    public static async Task Preview(string voice, string language, string playbackId, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(1));
         using var devices = new MMDeviceEnumerator();
-        using var speakers = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        using var speakers = devices.GetDevice(playbackId);
         await Run(voice, $"Say the following sentence in {language}, once: Hello, this is my interpreter voice.", null, speakers, timeout.Token);
     }
 }

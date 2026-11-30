@@ -165,23 +165,23 @@ internal sealed class Routing
     public async Task EnableAsync(string incoming, string outgoing, string incomingVoice, string outgoingVoice, Action<string> failed, CancellationToken token)
     {
         if (Pending) throw new InvalidOperationException("Restore the previous devices first.");
-        var flows = new List<DataFlow>();
-        if (RoutePlayback(incoming, outgoing)) flows.Add(DataFlow.Render);
-        if (Translates(outgoing)) flows.Add(DataFlow.Capture);
-        if (flows.Count == 0) throw new InvalidOperationException("Both directions use the original audio. No routing is needed.");
-        if (Translates(incoming) && !Translates(outgoing))
-            CheckIncomingOnlyMicrophone();
-        var saved = (from flow in flows from role in Roles select new Endpoint(flow, role, DefaultId(flow, role))).ToArray();
+        bool routePlayback = RoutePlayback(incoming, outgoing);
+        if (!routePlayback && !Translates(outgoing)) throw new InvalidOperationException("Both directions use the original audio. No routing is needed.");
+        if (routePlayback) CheckPlaybackCableIsNotDefaultMicrophone();
+        Endpoint[] saved = routePlayback
+            ? Roles.Select(role => new Endpoint(DataFlow.Render, role, DefaultId(DataFlow.Render, role))).ToArray()
+            : [];
         Local.Save("routing", saved);
         try
         {
-            string? renderId = null, recordingId = null;
+            string? renderId = null;
+            var echoFilter = Translates(incoming) && Translates(outgoing) ? new PlaybackEchoFilter() : null;
             if (Translates(outgoing))
             {
                 var prefix = MicrophoneCable(incoming);
                 var send = Hold(Cable(DataFlow.Render, prefix));
                 var virtualMic = Hold(Cable(DataFlow.Capture, prefix));
-                var micId = SelectedMicrophoneId ?? saved.Single(e => e.Flow == DataFlow.Capture && e.Role == Role.Multimedia).Id;
+                var micId = SelectedMicrophoneId ?? DefaultId(DataFlow.Capture, Role.Multimedia);
                 var mic = Hold(devices.GetDevice(micId));
                 if (mic.State != DeviceState.Active) throw new InvalidOperationException("The selected microphone is unavailable. Choose a connected microphone in Devices.");
                 if (MatchesCable(mic, "CABLE", DataFlow.Capture) || MatchesCable(mic, HiFi, DataFlow.Capture)) throw new InvalidOperationException("Select your physical microphone first.");
@@ -191,12 +191,11 @@ internal sealed class Routing
                 if (prefix == HiFi && CheckHiFiFormat(send, virtualMic) is { } issue)
                     throw new InvalidOperationException(issue);
                 var translation = new AudioTranslation(mic, send, outgoing, outgoingVoice,
-                    error => failed("Outgoing microphone: " + error), physicalMicrophone: true);
+                    error => failed("Outgoing microphone: " + error), physicalMicrophone: true, echoFilter: echoFilter);
                 translations.Add(translation);
                 OutgoingLevels = translation.Levels;
-                recordingId = virtualMic.ID;
             }
-            if (RoutePlayback(incoming, outgoing))
+            if (routePlayback)
             {
                 using var output = Cable(DataFlow.Render, "CABLE");
                 renderId = output.ID;
@@ -206,7 +205,7 @@ internal sealed class Routing
                 if (Translates(incoming))
                 {
                     var translation = new AudioTranslation(input, speakers, incoming, incomingVoice,
-                        error => failed("Incoming audio: " + error));
+                        error => failed("Incoming audio: " + error), echoFilter: echoFilter);
                     translations.Add(translation);
                     IncomingLevels = translation.Levels;
                 }
@@ -235,13 +234,13 @@ internal sealed class Routing
             if (!Pending) throw new InvalidOperationException("Routing was stopped during startup.");
             foreach (var e in saved)
             {
-                Set(e, e.Flow == DataFlow.Render ? renderId! : recordingId!);
+                Set(e, renderId!);
             }
         }
         catch { Restore(); throw; }
     }
 
-    void CheckIncomingOnlyMicrophone()
+    void CheckPlaybackCableIsNotDefaultMicrophone()
     {
         foreach (var role in Roles)
         {
@@ -256,6 +255,14 @@ internal sealed class Routing
                 // Incoming translation also works when there is no default microphone.
             }
         }
+    }
+
+    public string PhysicalPlaybackId()
+    {
+        using var output = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        if (MatchesCable(output, "CABLE", DataFlow.Render) || MatchesCable(output, HiFi, DataFlow.Render))
+            throw new InvalidOperationException("Choose your physical headphones or speakers as the Windows output first.");
+        return output.ID;
     }
 
     string DefaultId(DataFlow flow, Role role)
@@ -282,7 +289,6 @@ internal sealed class Routing
         {
             try { Set(e, e.Id); } catch (Exception ex) { errors.Add(ex); }
         }
-        if (errors.Count > 0) throw new AggregateException("Reconnect the devices and retry restoration.", errors);
         capture?.Dispose(); capture = null;
         monitor?.Dispose(); monitor = null;
         foreach (var translation in translations) translation.Dispose();
@@ -290,6 +296,7 @@ internal sealed class Routing
         IncomingLevels = OutgoingLevels = null;
         foreach (var endpoint in endpoints) endpoint.Dispose();
         endpoints.Clear();
+        if (errors.Count > 0) throw new AggregateException("Reconnect the devices and retry restoration.", errors);
         Local.Delete("routing");
     }
 

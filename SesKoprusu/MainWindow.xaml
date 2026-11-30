@@ -14,6 +14,21 @@
         <ResourceDictionary><ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="Controls.xaml"/>
         </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+        <Style x:Key="AudioLevelBar" TargetType="ProgressBar">
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid ClipToBounds="True">
+                            <Border x:Name="PART_Track" Background="#392D48" BorderBrush="#6C557D"
+                                    BorderThickness="1" CornerRadius="4"/>
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                    Background="{TemplateBinding Foreground}" CornerRadius="4"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
@@ -91,22 +106,53 @@
                             <Border Style="{StaticResource Card}">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <StackPanel Margin="0,0,8,0"><TextBlock Text="Incoming audio" Style="{StaticResource FieldLabel}"/><TextBlock Text="What you hear" Style="{StaticResource Hint}" Margin="0"/></StackPanel>
                                     <ComboBox Grid.Column="1" x:Name="Incoming" VerticalAlignment="Center" SelectionChanged="LanguageChanged" ToolTip="Choose a language to hear translated audio, or Keep original to hear the source." AutomationProperties.Name="Incoming target language"/>
-                                    <Border Grid.Row="1" Grid.ColumnSpan="2" Height="1" Margin="0,14" Background="{StaticResource EdgeBrush}"/>
-                                    <StackPanel Grid.Row="2" Margin="0,0,8,0"><TextBlock Text="Outgoing audio" Style="{StaticResource FieldLabel}"/><TextBlock Text="What others hear" Style="{StaticResource Hint}" Margin="0"/></StackPanel>
-                                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="Outgoing" VerticalAlignment="Center" SelectionChanged="LanguageChanged" ToolTip="Choose a language for your microphone, or Keep original to send your own voice." AutomationProperties.Name="Outgoing target language"/>
+                                    <UniformGrid Grid.Row="1" Grid.ColumnSpan="2" Columns="2" Margin="0,10,0,0">
+                                        <StackPanel Margin="0,0,12,0">
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock DockPanel.Dock="Right" FontSize="14" FontWeight="SemiBold"
+                                                           Text="{Binding Value, ElementName=IncomingOriginal, StringFormat={}{0:0}%}"/>
+                                                <TextBlock Text="Original input" Style="{StaticResource Hint}" Margin="0"/>
+                                            </DockPanel>
+                                            <ProgressBar x:Name="IncomingOriginal" Maximum="100" Foreground="#BD82FF"
+                                                         Style="{StaticResource AudioLevelBar}" AutomationProperties.Name="Incoming original input level"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock DockPanel.Dock="Right" FontSize="14" FontWeight="SemiBold"
+                                                           Text="{Binding Value, ElementName=IncomingTranslation, StringFormat={}{0:0}%}"/>
+                                                <TextBlock Text="Translation" Style="{StaticResource Hint}" Margin="0"/>
+                                            </DockPanel>
+                                            <ProgressBar x:Name="IncomingTranslation" Maximum="100" Foreground="#D879F2"
+                                                         Style="{StaticResource AudioLevelBar}" AutomationProperties.Name="Incoming translation level"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                    <Border Grid.Row="2" Grid.ColumnSpan="2" Height="1" Margin="0,14" Background="{StaticResource EdgeBrush}"/>
+                                    <StackPanel Grid.Row="3" Margin="0,0,8,0"><TextBlock Text="Outgoing audio" Style="{StaticResource FieldLabel}"/><TextBlock Text="What others hear" Style="{StaticResource Hint}" Margin="0"/></StackPanel>
+                                    <ComboBox Grid.Row="3" Grid.Column="1" x:Name="Outgoing" VerticalAlignment="Center" SelectionChanged="LanguageChanged" ToolTip="Choose a language for your microphone, or Keep original to send your own voice." AutomationProperties.Name="Outgoing target language"/>
+                                    <UniformGrid Grid.Row="4" Grid.ColumnSpan="2" Columns="2" Margin="0,10,0,0">
+                                        <StackPanel Margin="0,0,12,0">
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock DockPanel.Dock="Right" FontSize="14" FontWeight="SemiBold"
+                                                           Text="{Binding Value, ElementName=OutgoingOriginal, StringFormat={}{0:0}%}"/>
+                                                <TextBlock Text="Original input" Style="{StaticResource Hint}" Margin="0"/>
+                                            </DockPanel>
+                                            <ProgressBar x:Name="OutgoingOriginal" Maximum="100" Foreground="#BD82FF"
+                                                         Style="{StaticResource AudioLevelBar}" AutomationProperties.Name="Outgoing original input level"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock DockPanel.Dock="Right" FontSize="14" FontWeight="SemiBold"
+                                                           Text="{Binding Value, ElementName=OutgoingTranslation, StringFormat={}{0:0}%}"/>
+                                                <TextBlock Text="Translation" Style="{StaticResource Hint}" Margin="0"/>
+                                            </DockPanel>
+                                            <ProgressBar x:Name="OutgoingTranslation" Maximum="100" Foreground="#D879F2"
+                                                         Style="{StaticResource AudioLevelBar}" AutomationProperties.Name="Outgoing translation level"/>
+                                        </StackPanel>
+                                    </UniformGrid>
                                 </Grid>
-                            </Border>
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="Audio routing log" Style="{StaticResource Heading}"/>
-                                    <TextBox x:Name="AudioLog" IsReadOnly="True" Height="110" Margin="0,8"
-                                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                             AutomationProperties.Name="Audio routing log"/>
-                                    <Button Content="Copy log" Click="CopyAudioLogClick" HorizontalAlignment="Left"/>
-                                </StackPanel>
                             </Border>
                             <Button Content="Getting started" Click="OpenGuideClick" HorizontalAlignment="Left"/>
                         </StackPanel>

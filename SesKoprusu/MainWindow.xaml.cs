@@ -14,9 +14,7 @@ public partial class MainWindow : Window
     const string MicrophoneSourceSetting = "microphoneSource";
     bool catalogLoaded;
     readonly Routing routing = new();
-    readonly Queue<string> audioLogLines = new();
-    AudioLevels? loggedIncoming, loggedOutgoing;
-    readonly DispatcherTimer audioLogTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    readonly DispatcherTimer audioLevelTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     readonly Mutex instance = new(false, @"Local\SesKoprusu.Audio");
     readonly HttpClient http = new();
     readonly CancellationTokenSource lifetime = new();
@@ -44,9 +42,9 @@ public partial class MainWindow : Window
         Voice.IsEnabled = SendVoice.IsEnabled = Incoming.IsEnabled = Outgoing.IsEnabled = !routing.Pending && !busy;
         bool active = routing.Pending;
         MicrophoneSource.IsEnabled = ready && !active && !busy;
-        bool logActive = active && (routing.IncomingLevels != null || routing.OutgoingLevels != null);
-        audioLogTimer.IsEnabled = logActive;
-        RefreshAudioLog();
+        bool showLevels = active && (routing.IncomingLevels != null || routing.OutgoingLevels != null);
+        audioLevelTimer.IsEnabled = showLevels;
+        RefreshAudioLevels();
         Route.IsEnabled = ready && !busy && (active || connected);
         BridgeState.Text = active ? "Bridge on" : "Bridge off";
         BridgeHint.Text = active ? ActiveBridgeHint()
@@ -59,47 +57,24 @@ public partial class MainWindow : Window
     string ActiveBridgeHint()
     {
         if (!Routing.Translates(IncomingMode))
-            return "Turn off the bridge to change languages or restore your devices.";
+            return Routing.Translates(OutgoingMode)
+                ? $"In your call or recording app, select {Routing.MicrophoneCable(IncomingMode)} Output as the microphone."
+                : "Turn off the bridge to change languages or restore your devices.";
         var microphone = Routing.Translates(OutgoingMode) ? "Hi-Fi Cable Output" : "your physical microphone";
         return $"In your call app, select CABLE Input as the speaker and {microphone} as the microphone.";
     }
 
-    void RefreshAudioLog()
+    void RefreshAudioLevels()
     {
-        bool changed = LogAudioDirection("Incoming", routing.IncomingLevels, ref loggedIncoming);
-        changed |= LogAudioDirection("Outgoing", routing.OutgoingLevels, ref loggedOutgoing);
-        if (changed)
-        {
-            AudioLog.Text = string.Join(Environment.NewLine, audioLogLines);
-            AudioLog.ScrollToEnd();
-        }
+        SetAudioLevels(routing.IncomingLevels, IncomingOriginal, IncomingTranslation);
+        SetAudioLevels(routing.OutgoingLevels, OutgoingOriginal, OutgoingTranslation);
     }
 
-    bool LogAudioDirection(string direction, AudioLevels? levels, ref AudioLevels? last)
+    static void SetAudioLevels(AudioLevels? levels, ProgressBar original, ProgressBar translation)
     {
-        bool changed = levels != last;
-        if (changed)
-            AppendAudioLog(direction, levels == null ? "Stopped" : levels.Route);
-        last = levels;
-        if (levels == null) return changed;
-        var peaks = levels.Read();
-        const double signalThreshold = 128d / 32768;
-        if (Math.Max(peaks.Original, Math.Max(peaks.Sent, peaks.Translated)) < signalThreshold) return changed;
-        AppendAudioLog(direction, $"Capture {peaks.Original:P1} | Sent to AI {peaks.Sent:P1} | AI audio queued to output {peaks.Translated:P1}");
-        return true;
-    }
-
-    void AppendAudioLog(string direction, string message)
-    {
-        if (audioLogLines.Count >= 240) audioLogLines.Dequeue();
-        audioLogLines.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {direction} | {message}");
-    }
-
-    void CopyAudioLogClick(object sender, RoutedEventArgs e)
-    {
-        if (audioLogLines.Count == 0) return;
-        try { Clipboard.SetText(AudioLog.Text); }
-        catch (System.Runtime.InteropServices.ExternalException ex) { Status.Text = ex.Message; }
+        var peaks = levels?.Read() ?? (Original: 0d, Translated: 0d);
+        original.Value = peaks.Original * 100;
+        translation.Value = peaks.Translated * 100;
     }
 
     async Task<bool> CheckSession()
@@ -260,7 +235,7 @@ public partial class MainWindow : Window
             return;
         }
         UpdateState.Text = $"Installed version {SetupUpdates.Current.ToString(3)}";
-        audioLogTimer.Tick += (_, _) => RefreshAudioLog();
+        audioLevelTimer.Tick += (_, _) => RefreshAudioLevels();
         Incoming.ItemsSource = Outgoing.ItemsSource = Languages;
         Incoming.SelectedIndex = Outgoing.SelectedIndex = 0;
         try
@@ -320,7 +295,7 @@ public partial class MainWindow : Window
         if (tab != null) tab.IsSelected = true;
         TryRefreshDrivers(refreshSources: true);
         RecorderHint.Text = Routing.Translates(OutgoingMode)
-            ? $"Recording input: {Routing.MicrophoneCable(IncomingMode)} Output. Turn on the bridge before opening Windows Sound Recorder."
+            ? $"Select {Routing.MicrophoneCable(IncomingMode)} Output manually in your recording app. Windows' default microphone stays unchanged."
             : "To record your translated microphone, choose an outgoing language on the home screen.";
     }
 
@@ -538,7 +513,8 @@ public partial class MainWindow : Window
         bool outgoing = sender == PreviewSend;
         var voice = (string)(outgoing ? SendVoice : Voice).SelectedItem;
         var target = outgoing ? OutgoingMode : IncomingMode;
-        await RunAudio(() => CodexVoice.Preview(voice, Routing.Translates(target) ? target : "Turkish", lifetime.Token), outgoing ? "outgoing" : "incoming");
+        await RunAudio(() => CodexVoice.Preview(voice, Routing.Translates(target) ? target : "Turkish",
+            routing.PhysicalPlaybackId(), lifetime.Token), outgoing ? "outgoing" : "incoming");
     }
 
     SetupUpdate? availableUpdate;
@@ -573,7 +549,7 @@ public partial class MainWindow : Window
         if (!ownsInstance) return;
         try { routing.Restore(); }
         catch (Exception ex) { Status.Text = ex.Message; e.Cancel = true; return; }
-        audioLogTimer.Stop();
+        audioLevelTimer.Stop();
         lifetime.Cancel();
         instance.ReleaseMutex();
         instance.Dispose();
